@@ -1,11 +1,9 @@
 #pragma once
 
-#include <atomic>
-
 #include "ofMain.h"
-#include "ofxTensorFlow2.h"
 #include "Ecosystem.h"
-#include "Hand.h"
+#include "HandControl.h"
+#include "Sound.h"
 
 class ofApp : public ofBaseApp {
 
@@ -14,44 +12,42 @@ class ofApp : public ofBaseApp {
         void update();
         void draw();
         void exit();
-        void audioOut(ofSoundBuffer & buffer);
 
         void keyPressed(int key);
         void keyReleased(int key);
+        void mousePressed(int x, int y, int button);
+        void mouseReleased(int x, int y, int button);
 
         Ecosystem ecosystem;
-        ofShader shader;
-        ofMesh background;
-        void drawColony(const Colony & c);
-        void drawBalls(const std::vector<Ball> & balls, float radius, float reach, float color, float seed);
-        glm::vec3 getColor(float color);
+        HandControl handControl;
+        Sound sound;
 
         Gesture gesture = Gesture::None;
-        Gesture lastSeen = Gesture::None;
-        int timesSeen = 0;
         Gesture keyGesture = Gesture::None;
         glm::vec2 handPos = {0, 0};
-        void updateHand();
-        Gesture detectGesture();
-
-        ofxTF2::ThreadedModel model;
-        bool modelLoaded = false;
-        bool newInput = false;
-        cppflow::tensor input;
-        Hand hand;
-        const float nnSize = 224;
-
-        ofVideoGrabber camera;
-
-        ofSoundStream soundStream;
-        std::atomic<float> targetVolume[Ecosystem::SPECIES] = {};
-        std::atomic<float> targetPitch[Ecosystem::SPECIES] = {};
-        std::atomic<float> targetPulse[Ecosystem::SPECIES] = {};
-        float volume[Ecosystem::SPECIES] = {};
-        float pitch[Ecosystem::SPECIES] = {110, 220, 330};
-        float phase[Ecosystem::SPECIES] = {};
-        float pulsePhase[Ecosystem::SPECIES] = {};
-        std::atomic<bool> mute{false};
+        void updateGesture();
 
         bool showInfo = true;
+        bool saveImage = false;
+
+        ofMesh background;
+        ofShader shader;
+        ofTrueTypeFont titleFont;
+        ofTrueTypeFont textFont;
+        void setupBackground();
+
+        void drawColonies();
+        void drawColony(const Colony & c);
+        void drawBalls(const std::vector<Ball> & balls, float radius, float reach, glm::vec3 color, float seed);
+
+        void drawGestureRings();
+        void drawNewbornRings();
+        void drawSelection();
+
+        void drawBanner();
+        void drawEvolution();
+        void drawGene(float x, float y, float w, int species, int gene);
+        float getGenePosition(const Colony & c, int gene);
+        void drawBox(float x, float y, float w, float h);
+        void drawCentered(const ofTrueTypeFont & font, const std::string & text, float x, float y);
 };
