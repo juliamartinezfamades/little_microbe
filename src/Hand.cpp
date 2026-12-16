@@ -1,16 +1,3 @@
-/*
- * HandTracker
- *
- * Copyright (c) 2021 ZKM | Hertz-Lab
- * Dan Wilcox <dan.wilcox@zkm.de>
- *
- * BSD Simplified License.
- * For information on usage and redistribution, and for a DISCLAIMER OF ALL
- * WARRANTIES, see the file, "LICENSE.txt," in this distribution.
- *
- * This code has been developed at ZKM | Hertz-Lab as part of „The Intelligent
- * Museum“ generously funded by the German Federal Cultural Foundation.
- */
 #include "Hand.h"
 
 const Hand::Fingers Hand::fingers;
@@ -25,35 +12,30 @@ void Hand::drawLines() {
     ofSetColor(255);
     ofSetLineWidth(5);
 
-    // thumb
     ofBeginShape();
     for(int i = 0; i < fingers.size; ++i) {
         ofVertex(getPointAtIndex(fingers.thumb[i]));
     }
     ofEndShape();
 
-    // index finger
     ofBeginShape();
     for(int i = 0; i < fingers.size; ++i) {
         ofVertex(getPointAtIndex(fingers.index[i]));
     }
     ofEndShape();
 
-    // middle finger
     ofBeginShape();
     for(int i = 0; i < fingers.size; ++i) {
         ofVertex(getPointAtIndex(fingers.middle[i]));
     }
     ofEndShape();
 
-    // ring finger
     ofBeginShape();
     for(int i = 0; i < fingers.size; ++i) {
         ofVertex(getPointAtIndex(fingers.ring[i]));
     }
     ofEndShape();
 
-    // pinky finger
     ofBeginShape();
     for(int i = 0; i < fingers.size; ++i) {
         ofVertex(getPointAtIndex(fingers.pinky[i]));

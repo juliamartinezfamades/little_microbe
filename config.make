@@ -8,7 +8,7 @@
 #   The location of your root openFrameworks installation
 #       (default) OF_ROOT = ../../../../of/of_v0.11.2_osx_release 
 ################################################################################
-OF_ROOT = /Users/dano/src/of/of_v0.11.2_osx_release
+OF_ROOT = C:/Users/jmart/Downloads/of_v0.12.1_vs_64_release (1)/of_v0.12.1_vs_64_release
 
 ################################################################################
 # PROJECT ROOT

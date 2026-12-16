@@ -1,307 +1,273 @@
-/*
- * HandTracker
- *
- * Copyright (c) 2021 ZKM | Hertz-Lab
- * Dan Wilcox <dan.wilcox@zkm.de>
- *
- * BSD Simplified License.
- * For information on usage and redistribution, and for a DISCLAIMER OF ALL
- * WARRANTIES, see the file, "LICENSE.txt," in this distribution.
- *
- * This code has been developed at ZKM | Hertz-Lab as part of „The Intelligent
- * Museum“ generously funded by the German Federal Cultural Foundation.
- */
 #include "ofApp.h"
+#include "ColonyShader.h"
 
-//--------------------------------------------------------------
 void ofApp::setup() {
     ofSetFrameRate(60);
-    ofSetVerticalSync(true);
-    ofSetWindowTitle("Hand Tracker");
-    ofEnableAlphaBlending();
-    //ofSetLogLevel("HandTracker", OF_LOG_VERBOSE);
+    ofSetWindowTitle("Little Microbe");
 
-    // setup model
-    if(!model.load("model")) {
-        std::exit(EXIT_FAILURE);
+    ecosystem.setup();
+    shader.setupShaderFromSource(GL_VERTEX_SHADER, colonyVertexShader);
+    shader.setupShaderFromSource(GL_FRAGMENT_SHADER, colonyFragmentShader);
+    shader.linkProgram();
+
+    background.setMode(OF_PRIMITIVE_TRIANGLE_FAN);
+    background.addVertex({0, 0, 0});
+    background.addVertex({Ecosystem::WIDTH, 0, 0});
+    background.addVertex({Ecosystem::WIDTH, Ecosystem::HEIGHT, 0});
+    background.addVertex({0, Ecosystem::HEIGHT, 0});
+    background.addColor(ofColor(66, 58, 64));
+    background.addColor(ofColor(82, 88, 78));
+    background.addColor(ofColor(88, 92, 76));
+    background.addColor(ofColor(76, 76, 64));
+
+    modelLoaded = model.load("model");
+    if(modelLoaded) {
+        model.setup({"input_1"}, {"Identity", "Identity_1", "Identity_2"});
+        model.setIdleTime(16);
+        model.startThread();
     }
-    std::vector<std::string> inputNames = {
-        "input_1"
-    };
-    std::vector<std::string> outputNames = {
-        "Identity",
-        "Identity_1",
-        "Identity_2"
-    };
-    model.setup(inputNames, outputNames);
+    else {
+        ofLogError("LittleMicrobe") << "hand model not found in bin/data/model";
+    }
+    camera.setup(640, 480);
 
-    // setup video grabber
-    vidIn.setDesiredFrameRate(60);
-    vidIn.setup(camWidth, camHeight);
-
-    // allocate output image
-    imgOut.allocate(nnWidth, nnHeight, OF_IMAGE_COLOR);
-    imgOut.getTexture().setTextureMinMagFilter(GL_NEAREST, GL_NEAREST);
-
-    // start the model!
-    model.setIdleTime(16); // check every frame, responsive but save some CPU
-    model.startThread();
-
-    // osc
-    sender.setup("localhost", 9999);
+    ofSoundStreamSettings settings;
+    settings.setOutListener(this);
+    settings.sampleRate = 44100;
+    settings.numOutputChannels = 2;
+    settings.numInputChannels = 0;
+    settings.bufferSize = 512;
+    soundStream.setup(settings);
 }
 
-//--------------------------------------------------------------
 void ofApp::update() {
+    updateHand();
 
-    // create tensor from video frame
-    vidIn.update();
-    if(run && vidIn.isFrameNew()) {
-        // get the frame, resize, and copy to tensor
-        ofPixels & pixels = vidIn.getPixels();
-        ofPixels resizedPixels(pixels);
-        resizedPixels.resize(nnWidth, nnHeight);
-        input = ofxTF2::pixelsToTensor(resizedPixels);
+    Gesture current = gesture;
+    glm::vec2 pos = handPos;
+    if(keyGesture != Gesture::None) {
+        current = keyGesture;
+        pos = glm::vec2(ofGetMouseX(), ofGetMouseY());
+    }
+
+    float dt = std::min(ofGetLastFrameTime(), 0.05);
+    pos.x *= Ecosystem::WIDTH / (float)ofGetWidth();
+    pos.y *= Ecosystem::HEIGHT / (float)ofGetHeight();
+    ecosystem.update(dt, current, pos);
+
+    const float note[Ecosystem::SPECIES] = {110, 220, 330};
+    for(int s = 0; s < Ecosystem::SPECIES; ++s) {
+        targetVolume[s] = sqrt(std::min(1.0f, ecosystem.cover[s] * 3));
+        targetPitch[s] = note[s] * ecosystem.avgSpeed[s] / 40;
+        targetPulse[s] = ofMap(ecosystem.avgSize[s], 0.5, 2, 6, 0.5, true);
+    }
+}
+
+void ofApp::updateHand() {
+    camera.update();
+    if(!modelLoaded) return;
+
+    if(camera.isFrameNew()) {
+        ofPixels pixels = camera.getPixels();
+        pixels.resize(nnSize, nnSize);
+        input = ofxTF2::pixelsToTensor(pixels);
         input = cppflow::cast(input, TF_UINT8, TF_FLOAT);
         input = cppflow::div(input, {255.0f});
         input = cppflow::expand_dims(input, 0);
-        imgOut.setFromPixels(resizedPixels);
-        imgOut.update();
         newInput = true;
     }
-
-    // thread-safe conditional input update
     if(newInput && model.readyForInput()) {
         model.update(input);
         newInput = false;
     }
 
-    // thread-safe conditional output update
     if(model.isOutputNew()) {
         auto outputs = model.getOutputs();
-
-        // get the landmarks
-        ofxTF2::tensorToVector(outputs[0], hand.positions);
-
-        // check whether hand is present
-        // outputs[1] is a scalar... conversion to scalar may be better
         std::vector<float> palm, landmark;
-        ofxTF2::tensorToVector(outputs[2], palm);
+        ofxTF2::tensorToVector(outputs[0], hand.positions);
         ofxTF2::tensorToVector(outputs[1], landmark);
+        ofxTF2::tensorToVector(outputs[2], palm);
         hand.palm = palm[0];
         hand.landmark = landmark[0];
+        hand.detected = hand.palm >= 0.01 && hand.landmark >= 0.25;
 
-        bool pdetected = hand.detected;
-        hand.detected = (hand.palm >= threshold.palm &&
-                         hand.landmark >= threshold.landmark);
-        if(hand.detected != pdetected) {
-            ofLogVerbose("HandTracker") << "detected: " << hand.detected;
-            ofxOscMessage message;
-            message.setAddress("/detected");
-            message.addFloatArg(hand.detected);
-            sender.sendMessage(message);
-        }
+        Gesture seen = Gesture::None;
         if(hand.detected) {
-            ofxOscMessage message;
-            glm::vec3 thumbTip = hand.getPointAtIndex(Hand::fingers.thumb[Hand::fingers.size-1]);
-            glm::vec3 middleTip = hand.getPointAtIndex(Hand::fingers.middle[Hand::fingers.size-1]);
-            glm::vec3 palmCenter = hand.getPointAtIndex(Hand::fingers.thumb[0]);
-
-            float dist = 0;
-            float spreadDist = 0;
-            glm::vec3 centroid = palmCenter;
-            std::size_t farthestIndex = 0;
-            std::vector<std::size_t> fingerTips = {4, 8, 12, 16, 20}; // thumb, index, middle, ring, pinky
-            for(auto i : fingerTips) {
-                glm::vec3 tip = hand.getPointAtIndex(i);
-                dist = glm::distance(palmCenter, tip);
-                if(dist >= spreadDist) {
-                    spreadDist += dist / 5;
-                    farthestIndex = i;
-                }
-                centroid += tip;
-            }
-            centroid /= 6;
-
-            // pinch
-            dist = glm::distance(thumbTip, middleTip);
-            float pinch = mapping.pinch.map(dist);
-            ofLogVerbose("HandTracker") << "pinch: " << pinch << " dist: " << dist;
-            message.setAddress("/pinch");
-            message.addFloatArg(pinch);
-            sender.sendMessage(message);
-
-            // spread
-            float spread = mapping.spread.map(spreadDist);
-            ofLogVerbose("HandTracker") << "spread: " << spread << " farthest index: " << farthestIndex;
-            message.clear();
-            message.setAddress("/spread");
-            message.addFloatArg(spread);
-            sender.sendMessage(message);
-
-            // centroid
-            float centroidX = (mirror ? (nnWidth - centroid.x) / nnWidth : centroid.x / nnWidth);
-            float centroidY = centroid.y / nnHeight;
-            ofLogVerbose("HandTracker") << "centroid: " << centroidX << " " << centroidY;
-            message.clear();
-            message.setAddress("/centroid");
-            message.addFloatArg(centroidX);
-            message.addFloatArg(centroidY);
-            sender.sendMessage(message);
+            seen = detectGesture();
+            glm::vec3 center = hand.getPointAtIndex(9);
+            handPos.x = (1 - center.x / nnSize) * ofGetWidth();
+            handPos.y = center.y / nnSize * ofGetHeight();
         }
+
+        timesSeen = (seen == lastSeen) ? timesSeen + 1 : 1;
+        lastSeen = seen;
+        if(timesSeen >= 4) gesture = seen;
     }
 }
 
-//--------------------------------------------------------------
-void ofApp::draw() {
-    // TODO: doesn't handle aspect ratio differences...
+Gesture ofApp::detectGesture() {
+    auto distance = [this](int a, int b) {
+        glm::vec3 pa = hand.getPointAtIndex(a);
+        glm::vec3 pb = hand.getPointAtIndex(b);
+        return glm::distance(glm::vec2(pa.x, pa.y), glm::vec2(pb.x, pb.y));
+    };
 
-    // web cam full res image background
+    bool index = distance(0, 8) > 1.1 * distance(0, 6);
+    bool middle = distance(0, 12) > 1.1 * distance(0, 10);
+    bool ring = distance(0, 16) > 1.1 * distance(0, 14);
+    bool pinky = distance(0, 20) > 1.1 * distance(0, 18);
+    int open = index + middle + ring + pinky;
+
+    float palmLength = distance(0, 9);
+    bool pinch = distance(4, 8) < 0.35 * palmLength;
+
+    if(pinch && middle && ring) return Gesture::Reproduce;
+    if(open == 4) return Gesture::Disperse;
+    if(open == 0) return Gesture::Attract;
+    return Gesture::None;
+}
+
+void ofApp::draw() {
+    std::vector<const Colony *> sorted;
+    for(const Colony & c : ecosystem.colonies) sorted.push_back(&c);
+    std::sort(sorted.begin(), sorted.end(), [](const Colony * a, const Colony * b) {
+        return a->radius > b->radius;
+    });
+
     ofPushMatrix();
-        if(mirror) {
-            ofTranslate(ofGetWidth(), 0);
-            ofScale(-ofGetWidth() / vidIn.getWidth(),
-                    ofGetHeight() / vidIn.getHeight());
-        }
-        else {
-            ofScale(ofGetWidth() / vidIn.getWidth(),
-                    ofGetHeight() / vidIn.getHeight());
-        }
-        ofSetColor(255);
-        vidIn.draw(0, 0);
+    ofScale(ofGetWidth() / (float)Ecosystem::WIDTH, ofGetHeight() / (float)Ecosystem::HEIGHT);
+    ofSetColor(255);
+    background.draw();
+    for(const Colony * c : sorted) drawColony(*c);
     ofPopMatrix();
 
-    ofPushMatrix();
-        if(mirror) {
-            ofTranslate(ofGetWidth(), 0);
-            ofScale(-ofGetWidth() / imgOut.getWidth(),
-                    ofGetHeight() / imgOut.getHeight());
-        }
-        else {
-            ofScale(ofGetWidth() / imgOut.getWidth(),
-                    ofGetHeight() / imgOut.getHeight());
-        }
+    Gesture current = (keyGesture != Gesture::None) ? keyGesture : gesture;
+    if(current == Gesture::Attract || current == Gesture::Disperse) {
+        glm::vec2 pos = (keyGesture != Gesture::None) ? glm::vec2(ofGetMouseX(), ofGetMouseY()) : handPos;
+        ofNoFill();
+        ofSetColor(255, 120);
+        ofDrawCircle(pos.x, pos.y, 30 + 8 * sin(ofGetElapsedTimef() * 6));
+        ofFill();
+    }
 
-        // low res nn image overlay
-        if(debug && run) {
-            ofSetColor(255, 255, 255, 200);
-            imgOut.draw(0, 0);
-        }
+    if(!showInfo) return;
 
-        // detected hand
-        if(hand.detected) {
-            if(debug) {
-                hand.draw();
-            }
-            else if(wireframe) {
+    if(camera.isInitialized()) {
+        float w = 240, h = 180;
+        ofPushMatrix();
+            ofTranslate(w + 10, ofGetHeight() - h - 10);
+            ofScale(-1, 1);
+            ofSetColor(255);
+            camera.draw(0, 0, w, h);
+            if(hand.detected) {
+                ofScale(w / nnSize, h / nnSize);
                 hand.drawLines();
             }
-        }
+        ofPopMatrix();
+        ofFill();
+    }
+
+    const std::string gestureNames[] = {"-", "REPRODUCE", "ATTRACT", "DISPERSE"};
+    const std::string speciesNames[] = {"cream ", "yellow", "orange"};
+    std::string text = "gesture: " + gestureNames[(int)current] + "   fps: " + ofToString((int)ofGetFrameRate()) + "\n\n";
+    for(int s = 0; s < Ecosystem::SPECIES; ++s) {
+        text += speciesNames[s] + "  colonies " + ofToString(ecosystem.count[s], 0, 2, ' ');
+        text += "  cover " + ofToString(ecosystem.cover[s] * 100, 0, 2, ' ') + "%";
+        text += "  speed " + ofToString(ecosystem.avgSpeed[s], 0, 2, ' ');
+        text += "  size " + ofToString(ecosystem.avgSize[s], 2);
+        text += (s == ecosystem.dominant ? "  dominant\n" : "\n");
+    }
+    text += "\nopen hand: disperse   fist: attract   thumb + index: reproduce\n";
+    text += "keys: 1 reproduce  2 attract  3 disperse  r restart  m mute  h hide  s save image";
+    ofSetColor(255);
+    ofDrawBitmapStringHighlight(text, 20, 30);
+}
+
+void ofApp::drawColony(const Colony & c) {
+    ofPushMatrix();
+    ofTranslate(c.pos.x, c.pos.y);
+    drawBalls(c.balls, c.radius, c.reach, c.color, c.seed);
+    for(const Ball & f : c.food) {
+        ofPushMatrix();
+        ofTranslate(f.offset.x, f.offset.y);
+        Ball inside = f;
+        inside.offset = {0, 0};
+        drawBalls({inside}, f.radius, f.radius, f.color, c.seed + f.color * 100);
+        ofPopMatrix();
+    }
     ofPopMatrix();
+}
 
-    // draw info
-    if(debug) {
-        std::string text;
-        text = ofToString((int)ofGetFrameRate()) + " fps\n";
-        text += "[/] inc/dec palm thresh\n";
-        text += "+/- inc/dec landmark thresh\n";
-        text += "d   show/hide debug view\n";
-        text += "p   pause/unpause tracker\n";
-        text += "w   show/hide hand wireframe\n";
-        text += "detection thresholds:\n";
-        text += "palm " + ofToString(threshold.palm) + "\n";
-        text += "landmark " + ofToString(threshold.landmark) + "\n";
-        text += "detection scores:\n";
-        text += "palm " + ofToString(hand.palm, 2) + "\n";
-        text += "landmark " + ofToString(hand.landmark, 2);
-        ofDrawBitmapStringHighlight(text, ofGetWidth() - 220, 12);
+void ofApp::drawBalls(const std::vector<Ball> & balls, float radius, float reach, float color, float seed) {
+    std::vector<glm::vec3> data;
+    for(const Ball & b : balls) {
+        data.push_back(glm::vec3(b.offset.x, b.offset.y, b.radius));
+    }
+    glm::vec3 body = getColor(color);
+    glm::vec3 rim = glm::mix(body, glm::vec3(0.99, 0.95, 0.86), 0.72f);
+
+    float side = reach * 1.3 + 15;
+    shader.begin();
+    shader.setUniform3fv("balls", &data[0].x, data.size());
+    shader.setUniform1i("total", data.size());
+    shader.setUniform3f("color", body);
+    shader.setUniform3f("rim", rim);
+    shader.setUniform1f("radius", radius);
+    shader.setUniform1f("seed", seed);
+    ofDrawRectangle(-side, -side, side * 2, side * 2);
+    shader.end();
+}
+
+glm::vec3 ofApp::getColor(float color) {
+    glm::vec3 cream(0.99, 0.93, 0.82);
+    glm::vec3 yellow(0.96, 0.79, 0.10);
+    glm::vec3 orange(0.93, 0.44, 0.22);
+    if(color < 0.5) return glm::mix(cream, yellow, ofMap(color, 0.05, 0.5, 0, 1, true));
+    return glm::mix(yellow, orange, ofMap(color, 0.5, 0.95, 0, 1, true));
+}
+
+void ofApp::audioOut(ofSoundBuffer & buffer) {
+    float rate = buffer.getSampleRate();
+    for(std::size_t i = 0; i < buffer.getNumFrames(); ++i) {
+        float mix = 0;
+        for(int s = 0; s < Ecosystem::SPECIES; ++s) {
+            float wantedVolume = mute ? 0.0f : targetVolume[s].load();
+            volume[s] += (wantedVolume - volume[s]) * 0.0005f;
+            pitch[s] += (targetPitch[s] - pitch[s]) * 0.0005f;
+
+            phase[s] = fmod(phase[s] + pitch[s] / rate, 1.0f);
+            pulsePhase[s] = fmod(pulsePhase[s] + targetPulse[s] / rate, 1.0f);
+
+            float wave = sin(phase[s] * TWO_PI);
+            if(s == 1) wave = 4 * fabs(phase[s] - 0.5f) - 1;
+            if(s == 2) wave = 0.5f * tanh(4 * sin(phase[s] * TWO_PI));
+
+            float pulse = 0.7f + 0.3f * sin(pulsePhase[s] * TWO_PI);
+            mix += wave * volume[s] * pulse;
+        }
+        mix *= 0.15f;
+        for(std::size_t c = 0; c < buffer.getNumChannels(); ++c) {
+            buffer[i * buffer.getNumChannels() + c] = mix;
+        }
     }
 }
 
-//--------------------------------------------------------------
 void ofApp::exit() {
-    if(hand.detected) {
-        ofLogVerbose("HandTracker") << "detected: " << false;
-        ofxOscMessage message;
-        message.setAddress("/detected");
-        message.addFloatArg(0);
-        sender.sendMessage(message);
-    }
+    soundStream.close();
 }
 
-//--------------------------------------------------------------
 void ofApp::keyPressed(int key) {
     switch(key) {
-        case '+': case '=':
-            threshold.landmark = ofClamp(threshold.landmark + 0.01, 0, 1);
-            break;
-        case '-':
-            threshold.landmark = ofClamp(threshold.landmark - 0.01, 0, 1);
-            break;
-        case ']':
-            threshold.palm = ofClamp(threshold.palm + 0.01, 0, 1);
-            break;
-        case '[':
-            threshold.palm = ofClamp(threshold.palm - 0.01, 0, 1);
-            break;
-        case 'd':
-            debug = !debug;
-            break;
-        case 'p':
-            run = !run;
-            break;
-        case 'w':
-            wireframe = !wireframe;
-            break;
+        case '1': keyGesture = Gesture::Reproduce; break;
+        case '2': keyGesture = Gesture::Attract; break;
+        case '3': keyGesture = Gesture::Disperse; break;
+        case 'r': ecosystem.setup(); break;
+        case 'm': mute = !mute; break;
+        case 'h': showInfo = !showInfo; break;
+        case 's': ofSaveScreen("microbe-" + ofGetTimestampString() + ".png"); break;
     }
 }
 
-//--------------------------------------------------------------
 void ofApp::keyReleased(int key) {
-
-}
-
-//--------------------------------------------------------------
-void ofApp::mouseMoved(int x, int y) {
-
-}
-
-//--------------------------------------------------------------
-void ofApp::mouseDragged(int x, int y, int button) {
-
-}
-
-//--------------------------------------------------------------
-void ofApp::mousePressed(int x, int y, int button) {
-
-}
-
-//--------------------------------------------------------------
-void ofApp::mouseReleased(int x, int y, int button) {
-
-}
-
-//--------------------------------------------------------------
-void ofApp::mouseEntered(int x, int y) {
-
-}
-
-//--------------------------------------------------------------
-void ofApp::mouseExited(int x, int y) {
-
-}
-
-//--------------------------------------------------------------
-void ofApp::windowResized(int w, int h) {
-
-}
-
-//--------------------------------------------------------------
-void ofApp::dragEvent(ofDragInfo dragInfo) {
-
-}
-
-//--------------------------------------------------------------
-void ofApp::gotMessage(ofMessage msg) {
-
+    if(key == '1' || key == '2' || key == '3') keyGesture = Gesture::None;
 }

@@ -1,23 +1,11 @@
-/*
- * HandTracker
- *
- * Copyright (c) 2021 ZKM | Hertz-Lab
- * Dan Wilcox <dan.wilcox@zkm.de>
- *
- * BSD Simplified License.
- * For information on usage and redistribution, and for a DISCLAIMER OF ALL
- * WARRANTIES, see the file, "LICENSE.txt," in this distribution.
- *
- * This code has been developed at ZKM | Hertz-Lab as part of „The Intelligent
- * Museum“ generously funded by the German Federal Cultural Foundation.
- */
 #pragma once
+
+#include <atomic>
 
 #include "ofMain.h"
 #include "ofxTensorFlow2.h"
-#include "ofxOsc.h"
+#include "Ecosystem.h"
 #include "Hand.h"
-#include "Range.h"
 
 class ofApp : public ofBaseApp {
 
@@ -26,49 +14,44 @@ class ofApp : public ofBaseApp {
         void update();
         void draw();
         void exit();
+        void audioOut(ofSoundBuffer & buffer);
 
         void keyPressed(int key);
         void keyReleased(int key);
-        void mouseMoved(int x, int y);
-        void mouseDragged(int x, int y, int button);
-        void mousePressed(int x, int y, int button);
-        void mouseReleased(int x, int y, int button);
-        void mouseEntered(int x, int y);
-        void mouseExited(int x, int y);
-        void windowResized(int w, int h);
-        void dragEvent(ofDragInfo dragInfo);
-        void gotMessage(ofMessage msg);
 
-        bool debug = true; //< shown debug view?
-        bool mirror = true; //< mirror camera input horizontally?
-        bool wireframe = true; //< draw hand wireframe?
-        bool run = true; //< run tracking? set = false to save CPU
+        Ecosystem ecosystem;
+        ofShader shader;
+        ofMesh background;
+        void drawColony(const Colony & c);
+        void drawBalls(const std::vector<Ball> & balls, float radius, float reach, float color, float seed);
+        glm::vec3 getColor(float color);
 
-        bool newInput = false; //< is there new input to process?
+        Gesture gesture = Gesture::None;
+        Gesture lastSeen = Gesture::None;
+        int timesSeen = 0;
+        Gesture keyGesture = Gesture::None;
+        glm::vec2 handPos = {0, 0};
+        void updateHand();
+        Gesture detectGesture();
 
-        // neural network I/O
         ofxTF2::ThreadedModel model;
+        bool modelLoaded = false;
+        bool newInput = false;
         cppflow::tensor input;
-        ofImage imgOut;
         Hand hand;
-        struct Threshold {
-            float palm = 0.01;
-            float landmark = 0.25;
-        } threshold;
-        const float nnWidth = 224;
-        const float nnHeight = 224;
+        const float nnSize = 224;
 
-        // video input
-        ofVideoGrabber vidIn;
-        const float camWidth = 640;
-        const float camHeight = 480;
+        ofVideoGrabber camera;
 
-        // mappings
-        struct Mapping {
-            Range pinch = {110, 20, 0, 1};
-            Range spread = {64, 120, 0, 1};
-        } mapping;
+        ofSoundStream soundStream;
+        std::atomic<float> targetVolume[Ecosystem::SPECIES] = {};
+        std::atomic<float> targetPitch[Ecosystem::SPECIES] = {};
+        std::atomic<float> targetPulse[Ecosystem::SPECIES] = {};
+        float volume[Ecosystem::SPECIES] = {};
+        float pitch[Ecosystem::SPECIES] = {110, 220, 330};
+        float phase[Ecosystem::SPECIES] = {};
+        float pulsePhase[Ecosystem::SPECIES] = {};
+        std::atomic<bool> mute{false};
 
-        // OSC
-        ofxOscSender sender;
+        bool showInfo = true;
 };
