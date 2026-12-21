@@ -22,6 +22,8 @@ class Ecosystem {
 
         std::vector<Colony> colonies;
         Stats stats[SPECIES];
+        int births[SPECIES] = {};
+        int meals[SPECIES] = {};
         int dominant = 0;
 
         const float SELECT_TIME = 0.4;
@@ -45,6 +47,7 @@ class Ecosystem {
             gesture = newGesture;
             hand = newHand;
             babies.clear();
+            for(int s = 0; s < SPECIES; ++s) births[s] = meals[s] = 0;
 
             selectWithFinger();
             for(Colony & c : colonies) {
@@ -198,6 +201,7 @@ class Ecosystem {
 
             stats[c.species].count++;
             babies.push_back(newChild(c));
+            births[c.species]++;
         }
 
         void split(Colony & c) {
@@ -212,6 +216,7 @@ class Ecosystem {
 
             stats[c.species].count++;
             babies.push_back(part);
+            births[c.species]++;
         }
 
         void meet(Colony & a, Colony & b) {
@@ -282,6 +287,7 @@ class Ecosystem {
 
         void swallow(Colony & hunter, Colony & prey) {
             hunter.food.push_back({prey.pos - hunter.pos, prey.radius, prey.color, prey.species});
+            meals[hunter.species]++;
             hunter.color = ofClamp(hunter.color + ofRandom(-0.05, 0.05), 0, 1);
             prey.alive = false;
         }

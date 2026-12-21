@@ -181,7 +181,7 @@ void ofApp::drawSelection() {
 
 void ofApp::drawBanner() {
     std::string title = handControl.hand.detected ? "HAND FOUND" : "SHOW YOUR HAND";
-    std::string text = "fist: attract     open hand: disperse     OK sign: reproduce     one finger: move";
+    std::string text = "fist: attract     open hand: disperse     peace sign (V): reproduce     thumb + index (L): move";
     ofColor color(255, 255, 255, 170);
 
     if(gesture == Gesture::Attract) {
@@ -200,8 +200,8 @@ void ofApp::drawBanner() {
         color = ofColor(170, 220, 130);
     }
     if(gesture == Gesture::Move) {
-        title = "ONE FINGER";
-        text = "put your finger on an organism to select it";
+        title = "THUMB + INDEX";
+        text = "put the tip of your index on an organism to select it";
         color = ofColor(255);
     }
     Colony * held = ecosystem.find(ecosystem.heldId);
@@ -353,9 +353,7 @@ void ofApp::drawHelp() {
         "sees a hand: " + ofToString((int)(handControl.score * 100)) + "%  (needs 75%)"
     };
     if(handControl.hand.detected) {
-        bool touching = handControl.thumbToIndex < 0.5;
         lines.push_back("open fingers: " + (handControl.openFingers.empty() ? "none" : handControl.openFingers));
-        lines.push_back(std::string("thumb touches index: ") + (touching ? "yes" : "no"));
     }
 
     float w = 0;
@@ -371,7 +369,7 @@ void ofApp::drawHelp() {
     }
 }
 
-const std::string calibrationPoses[] = {"NO HAND", "ONE FINGER", "OK SIGN", "FIST", "OPEN HAND", "ONE FINGER", "OK SIGN"};
+const std::string calibrationPoses[] = {"NO HAND", "THUMB + INDEX (L)", "PEACE SIGN (V)", "FIST", "OPEN HAND", "THUMB + INDEX (L)", "PEACE SIGN (V)"};
 const int CALIBRATION_STEPS = 7;
 const float CALIBRATION_READY = 3, CALIBRATION_HOLD = 6;
 

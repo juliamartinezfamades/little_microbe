@@ -12,7 +12,6 @@ class HandControl {
         glm::vec2 pos = {0, 0};
         float score = 0;
         std::string openFingers;
-        float thumbToIndex = 0;
         bool newHand = false;
         float rawScore = 0;
         Hand hand;
@@ -46,14 +45,15 @@ class HandControl {
 
         void drawCamera() {
             if(!camera.isInitialized()) return;
-            float w = 240, h = 180;
+            float size = 180;
+            float side = std::min(camera.getWidth(), camera.getHeight());
             ofPushMatrix();
-            ofTranslate(w + 10, ofGetHeight() - h - 10);
+            ofTranslate(size + 10, ofGetHeight() - size - 10);
             ofScale(-1, 1);
             ofSetColor(255);
-            camera.draw(0, 0, w, h);
+            camera.getTexture().drawSubsection(0, 0, size, size, (camera.getWidth() - side) / 2, (camera.getHeight() - side) / 2, side, side);
             if(hand.detected) {
-                ofScale(w / IMAGE_SIZE, h / IMAGE_SIZE);
+                ofScale(size / IMAGE_SIZE, size / IMAGE_SIZE);
                 hand.drawLines();
             }
             ofPopMatrix();
@@ -69,13 +69,14 @@ class HandControl {
         bool modelLoaded = false;
         bool newInput = false;
 
-        Gesture lastSeen = Gesture::None;
-        int timesSeen = 0;
+        float votes[5] = {};
         float lastMoveTime = -10;
 
         void sendImageToModel() {
             if(camera.isFrameNew()) {
                 ofPixels pixels = camera.getPixels();
+                int side = std::min(pixels.getWidth(), pixels.getHeight());
+                pixels.crop((pixels.getWidth() - side) / 2, (pixels.getHeight() - side) / 2, side, side);
                 pixels.resize(IMAGE_SIZE, IMAGE_SIZE);
                 input = ofxTF2::pixelsToTensor(pixels);
                 input = cppflow::cast(input, TF_UINT8, TF_FLOAT);
@@ -102,24 +103,25 @@ class HandControl {
         }
 
         Gesture detectGesture() {
-            bool index = isFingerOpen(8, 6, gesture == Gesture::Move ? 1.0 : 1.1);
-            bool middle = isFingerOpen(12, 10);
+            bool moving = gesture == Gesture::Move;
+            bool index = isFingerOpen(8, 6, moving ? 0.95 : 1.05);
+            bool middle = isFingerOpen(12, 10, moving ? 1.25 : gesture == Gesture::Reproduce ? 1.0 : 1.1);
             bool ring = isFingerOpen(16, 14);
             bool pinky = isFingerOpen(20, 18);
-            thumbToIndex = distance(4, 8) / distance(0, 9);
+            bool thumb = distance(4, 9) > (moving ? 0.6 : 0.75) * distance(0, 9);
             int open = index + middle + ring + pinky;
-            int othersOpen = middle + ring + pinky;
 
             openFingers = "";
+            if(thumb) openFingers += "thumb ";
             if(index) openFingers += "index ";
             if(middle) openFingers += "middle ";
             if(ring) openFingers += "ring ";
             if(pinky) openFingers += "pinky ";
 
-            if(thumbToIndex < 0.5 && othersOpen >= 2) return Gesture::Reproduce;
             if(open == 4) return Gesture::Disperse;
+            if(index && middle && !ring && !pinky) return Gesture::Reproduce;
+            if(thumb && index && !middle && !(ring && pinky)) return Gesture::Move;
             if(open == 0) return Gesture::Attract;
-            if(open == 1 && index) return Gesture::Move;
             return Gesture::None;
         }
 
@@ -145,14 +147,17 @@ class HandControl {
         }
 
         void updateGesture(Gesture seen) {
-            timesSeen = seen == lastSeen ? timesSeen + 1 : 1;
-            lastSeen = seen;
-            int timesNeeded = gesture == Gesture::Move ? 12 : 6;
-            if(timesSeen < timesNeeded) return;
+            for(float & v : votes) v *= 0.8;
+            votes[(int)seen] += 1;
+            int best = 0;
+            for(int g = 1; g < 5; ++g) if(votes[g] > votes[best]) best = g;
+            float needed = gesture == Gesture::Move ? 3.5 : 2.5;
+            if(votes[best] < needed) return;
 
+            Gesture winner = (Gesture)best;
             float now = ofGetElapsedTimef();
-            if(seen == Gesture::Move) lastMoveTime = now;
-            bool justMoved = seen != Gesture::Move && now - lastMoveTime < 2;
-            gesture = justMoved ? Gesture::None : seen;
+            if(winner == Gesture::Move) lastMoveTime = now;
+            bool justMoved = winner != Gesture::Move && now - lastMoveTime < 2;
+            gesture = justMoved ? Gesture::None : winner;
         }
 };
