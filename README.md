@@ -2,8 +2,6 @@
 
 An interactive Petri dish controlled with hand gestures. Three species of microbes move, hunt, merge, reproduce and mutate, and the visitor changes the conditions of the ecosystem with one hand in front of a webcam.
 
-Video: https://youtu.be/IiYbuU98a-s
-
 ## Credits
 
 Hand detection is based on **HandTracker** by **ZKM | Hertz-Lab** (Dan Wilcox), Copyright (c) 2021 ZKM | Karlsruhe, BSD Simplified License (see `LICENSE.txt`). Developed within the project "The Intelligent Museum".
@@ -50,4 +48,9 @@ We took from HandTracker the model loading and image preprocessing. The ecosyste
 
 ## Use of generative AI
 
-Code comments and this README were written with Claude (Anthropic). Program code: see the note at the top of `src/main.cpp`.
+We used Claude (Anthropic) to help us set up the project, build its basic structure and work on different functions, mostly the parts involving mathematical calculations. The creative decisions are ours. We have reviewed all the code and we understand everything we are submitting.
+
+## Links
+
+- Video: https://youtu.be/IiYbuU98a-s
+- GitHub: https://github.com/juliamartinezfamades/little_microbe
