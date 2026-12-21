@@ -1,2 +1,0 @@
-ofxOsc
-ofxTensorFlow2

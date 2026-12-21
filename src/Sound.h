@@ -1,3 +1,5 @@
+// Real-time synthesis, no audio files. Each species has its own drop sound;
+// its area sets the rhythm and its genes set pitch and length.
 #pragma once
 
 #include <atomic>
@@ -6,6 +8,7 @@
 #include "ofMain.h"
 #include "Ecosystem.h"
 
+// One short sound: a tone or noise with pitch glide and volume decay.
 struct Drop {
     int species = 0;
     float freq = 0;
@@ -28,6 +31,7 @@ const DropStyle dropStyles[SPECIES] = {
     {90, 90, 0.3, 0.55f, 0.6f}
 };
 
+// Atomic values: written by the app thread, read by the audio thread.
 struct Voice {
     std::atomic<float> dropsPerSecond{0};
     std::atomic<float> pitch{1};
@@ -53,6 +57,7 @@ class Sound {
             stream.setup(settings);
         }
 
+        // Translates the ecosystem statistics into sound parameters.
         void update(const Ecosystem & ecosystem) {
             float total = 0;
             for(int s = 0; s < SPECIES; ++s) {
@@ -74,6 +79,7 @@ class Sound {
             stream.close();
         }
 
+        // Audio callback: starts random drops, mixes them and soft-clips with tanh.
         void audioOut(ofSoundBuffer & buffer) {
             float rate = buffer.getSampleRate();
             std::size_t channels = buffer.getNumChannels();
@@ -112,6 +118,7 @@ class Sound {
             return std::uniform_real_distribution<float>(0, 1)(generator);
         }
 
+        // Extra sounds for births (higher) and meals (lower and louder).
         void startEventDrops(float rate) {
             for(int s = 0; s < SPECIES; ++s) {
                 int births = std::min(voices[s].births.exchange(0), 6);
@@ -150,6 +157,7 @@ class Sound {
             right += sample * d.pan;
         }
 
+        // Background water: filtered noise with a slow breathing volume.
         void addWater(float rate, float & left, float & right) {
             breathPhase = fmod(breathPhase + 0.12f / rate, 1.0f);
             float breath = 0.6f + 0.4f * sin(breathPhase * TWO_PI);

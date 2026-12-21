@@ -1,3 +1,7 @@
+// Rules of the artificial life simulation.
+// Algorithms: autonomous steering behaviours (wander, seek, flee, cohesion) and
+// evolution by inheritance and mutation. There is no explicit fitness function:
+// the genes that spread are those of the colonies that survive and reproduce.
 #pragma once
 
 #include "ofMain.h"
@@ -5,6 +9,7 @@
 
 enum class Gesture { None, Reproduce, Attract, Disperse, Move };
 
+// Per-species averages, used by the interface and the sound.
 struct Stats {
     int count = 0;
     float cover = 0;
@@ -35,6 +40,7 @@ class Ecosystem {
         int heldId = -1;
         float touchTime = 0;
 
+        // Restarts the dish with the same number of colonies per species.
         void setup() {
             colonies.clear();
             for(int s = 0; s < SPECIES; ++s) {
@@ -46,6 +52,7 @@ class Ecosystem {
             measure();
         }
 
+        // One simulation step: individual behaviour, then encounters between pairs.
         void update(float newDt, Gesture newGesture, glm::vec2 newHand) {
             dt = newDt;
             gesture = newGesture;
@@ -68,6 +75,7 @@ class Ecosystem {
                 }
             }
 
+            // Deaths and births are applied after the loops, so the list is not changed while used.
             ofRemove(colonies, [](Colony & c) { return !c.alive; });
             for(Colony & b : babies) colonies.push_back(b);
             measure();
@@ -83,6 +91,7 @@ class Ecosystem {
         }
 
     private:
+        // Population limits: no species goes extinct or floods the dish.
         static const int START_COUNT = 22;
         static const int MIN_COUNT = 9;
         static const int MAX_COUNT = 40;
@@ -95,6 +104,7 @@ class Ecosystem {
         std::vector<Colony> babies;
         int nextId = 0;
 
+        // A colony is grabbed after the fingertip stays on it for SELECT_TIME.
         void selectWithFinger() {
             if(gesture != Gesture::Move) {
                 touchedId = -1;
@@ -130,6 +140,7 @@ class Ecosystem {
             return best;
         }
 
+        // Smooth steering towards the wanted velocity; the held colony follows the hand.
         void move(Colony & c) {
             c.vel += (wantedVelocity(c) - c.vel) * std::min(1.0f, 2 * dt);
             if(c.id == heldId) c.vel = (hand + grabOffset - c.pos) * 8.0f;
@@ -145,6 +156,7 @@ class Ecosystem {
             c.shownColor += (c.color - c.shownColor) * std::min(1.0f, dt);
         }
 
+        // Weighted sum of behaviours; bigger colonies are slower.
         glm::vec2 wantedVelocity(const Colony & c) {
             glm::vec2 dir = randomDirection() * 1.5f;
             dir += toClosest(c, 220, [&](const Colony & o) { return c.canEat(o); });
@@ -158,6 +170,7 @@ class Ecosystem {
             return direction(glm::vec2(0, 0), dir) * maxSpeed;
         }
 
+        // Growth depends on the size gene and on the free space in the dish.
         void grow(Colony & c) {
             if(c.isTooBig()) {
                 c.addMass(-c.mass() * 0.02f * dt);
@@ -170,6 +183,7 @@ class Ecosystem {
             c.addMass(c.mass() * rate * dt);
         }
 
+        // Swallowed prey slowly turns into mass of the hunter.
         void digest(Colony & c) {
             for(Ball & f : c.food) {
                 float foodMass = f.radius * f.radius;
@@ -181,6 +195,7 @@ class Ecosystem {
             ofRemove(c.food, [](Ball & f) { return f.radius < 2; });
         }
 
+        // Secondary blobs are gradually absorbed by the main one after a merge.
         void melt(Colony & c) {
             Ball & main = c.balls[0];
             for(std::size_t i = 1; i < c.balls.size(); ++i) {
@@ -197,6 +212,7 @@ class Ecosystem {
             c.updateRadius();
         }
 
+        // Random births; more likely for big colonies and with the V gesture.
         void reproduce(Colony & c) {
             float chance = c.radius > 14 ? 0.08 : 0;
             if(c.isTooBig()) chance *= 4;
@@ -208,6 +224,7 @@ class Ecosystem {
             births[c.species]++;
         }
 
+        // Open hand: a blob breaks off and becomes a new colony.
         void split(Colony & c) {
             if(c.balls.size() < 2 || stats[c.species].count >= MAX_COUNT || ofRandom(1) > 1.5 * dt) return;
 
@@ -223,6 +240,7 @@ class Ecosystem {
             births[c.species]++;
         }
 
+        // Same species merge, different species fight.
         void meet(Colony & a, Colony & b) {
             if(!a.alive || !b.alive) return;
             float overlap = a.overlapWith(b);
@@ -250,6 +268,7 @@ class Ecosystem {
             join(big, small);
         }
 
+        // Merging mixes the genes, weighted by mass, plus a small colour mutation.
         void join(Colony & big, Colony & small) {
             float part = small.mass() / (big.mass() + small.mass());
             big.speed = ofLerp(big.speed, small.speed, part);
@@ -281,6 +300,7 @@ class Ecosystem {
             c.balls.erase(c.balls.begin() + smallest);
         }
 
+        // Much smaller prey is swallowed whole, similar sizes are bitten. A held colony is safe.
         void hunt(Colony & hunter, Colony & prey, float overlap) {
             if(prey.id == heldId) return;
             if(prey.radius < hunter.radius * 0.7) {
@@ -319,6 +339,7 @@ class Ecosystem {
             return c;
         }
 
+        // Inheritance: parent genes multiplied or shifted by a random mutation.
         Colony newChild(const Colony & parent) {
             Colony c = newColony(parent.species);
             glm::vec2 dir = randomDirection();
@@ -344,6 +365,7 @@ class Ecosystem {
             }
         }
 
+        // Refills a nearly extinct species, from an existing parent when possible.
         Colony newSurvivor(int species) {
             const Colony * parent = nullptr;
             for(const Colony & c : colonies) {
@@ -357,6 +379,7 @@ class Ecosystem {
             return baby;
         }
 
+        // Direction to the closest colony that fulfils a condition.
         template<class Wanted>
         glm::vec2 toClosest(const Colony & c, float maxDistance, Wanted wanted) {
             glm::vec2 closest = c.pos;
@@ -382,6 +405,7 @@ class Ecosystem {
             return glm::vec2(cos(angle), sin(angle));
         }
 
+        // Recomputes the statistics and the dominant species (most area).
         void measure() {
             for(Stats & s : stats) s = Stats();
             for(Colony & c : colonies) {

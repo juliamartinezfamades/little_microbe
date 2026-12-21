@@ -1,3 +1,4 @@
+// Shader that draws colonies as soft, organic blobs (metaballs).
 #pragma once
 
 #include <string>
@@ -22,6 +23,7 @@ uniform float radius;
 uniform float seed;
 varying vec2 pos;
 
+// Value noise, used for the irregular edge and the grain.
 float random(vec2 p) {
     p = mod(floor(p + 0.5), 289.0);
     vec3 q = fract(p.xyx * 0.1031);
@@ -39,6 +41,7 @@ float noise(vec2 p) {
 }
 
 void main() {
+    // Smooth minimum of circle distances: nearby blobs melt together.
     float soft = max(radius * 0.3, 2.0);
     float d = length(pos - balls[0].xy) - balls[0].z;
     float local = balls[0].z;
@@ -51,11 +54,13 @@ void main() {
         }
     }
 
+    // Noise deforms the border (more on big colonies).
     vec2 q = pos + vec2(seed, seed * 1.7);
     float big = smoothstep(12.0, 90.0, radius);
     float rough = noise(q * 0.018) * 0.65 + noise(q * 0.05) * 0.28 + noise(q * 0.2) * 0.07 - 0.5;
     d += rough * local * 0.24 * big;
 
+    // Shading: light rim, coloured core, translucent halo.
     float depth = clamp(-d / radius, 0.0, 1.0);
     float body = smoothstep(1.8, -1.8, d);
     float core = smoothstep(mix(0.02, 0.05, big), mix(0.55, 0.26, big), depth);

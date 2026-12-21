@@ -1,3 +1,4 @@
+// Main application class: connects hand input, ecosystem, sound and drawing.
 #pragma once
 
 #include "ofMain.h"
@@ -18,10 +19,12 @@ class ofApp : public ofBaseApp {
         void mousePressed(int x, int y, int button);
         void mouseReleased(int x, int y, int button);
 
+        // The three independent modules of the program.
         Ecosystem ecosystem;
         HandControl handControl;
         Sound sound;
 
+        // Active gesture. keyGesture overrides the camera (keyboard/mouse testing).
         Gesture gesture = Gesture::None;
         Gesture keyGesture = Gesture::None;
         glm::vec2 handPos = {0, 0};
@@ -33,6 +36,7 @@ class ofApp : public ofBaseApp {
         ofTrueTypeFont titleFont;
         ofTrueTypeFont textFont;
 
+        // Calibration mode (key 'c'): start time (-1 = off) and CSV output.
         float calibrationStart = -1;
         std::ofstream calibrationLog;
 

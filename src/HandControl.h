@@ -1,9 +1,13 @@
+// Webcam -> hand landmark model (21 points) -> gesture and position.
+// Model loading and image preprocessing follow the ZKM HandTracker example.
+// Gesture recognition was the hardest part, especially the two-finger pose.
 #pragma once
 
 #include "ofMain.h"
 #include "ofxTensorFlow2.h"
 #include "Ecosystem.h"
 
+// The 21 landmarks: 0 is the wrist, 4, 8, 12, 16 and 20 are the fingertips.
 struct Hand {
     std::vector<float> positions;
     bool detected = false;
@@ -37,6 +41,7 @@ class HandControl {
         float rawScore = 0;
         Hand hand;
 
+        // The model runs in its own thread so the animation stays fluid.
         void setup() {
             camera.setup(640, 480);
             modelLoaded = model.load("model");
@@ -93,6 +98,7 @@ class HandControl {
         float votes[5] = {};
         float lastMoveTime = -10;
 
+        // Square crop, resize to 224x224 and normalise to 0..1.
         void sendImageToModel() {
             if(camera.isFrameNew()) {
                 ofPixels pixels = camera.getPixels();
@@ -111,6 +117,7 @@ class HandControl {
             }
         }
 
+        // Smoothed confidence with two thresholds (on > 0.75, off < 0.5) to avoid flicker.
         void readHand() {
             auto outputs = model.getOutputs();
             std::vector<float> newScore;
@@ -123,7 +130,9 @@ class HandControl {
             if(score < 0.5) hand.detected = false;
         }
 
+        // A finger is open if its tip is farther from the wrist than its middle joint.
         Gesture detectGesture() {
+            // Thresholds are looser for the current gesture, so it is not lost easily.
             bool moving = gesture == Gesture::Move;
             bool index = isFingerOpen(8, 6, moving ? 0.95 : 1.05);
             bool middle = isFingerOpen(12, 10, moving ? 1.25 : gesture == Gesture::Reproduce ? 1.0 : 1.1);
@@ -152,6 +161,7 @@ class HandControl {
             return glm::distance(glm::vec2(hand.getPoint(a)), glm::vec2(hand.getPoint(b)));
         }
 
+        // Mirrored position: index tip to move, palm point for the other gestures.
         void updatePosition(Gesture seen) {
             if(seen == Gesture::Move || gesture == Gesture::Move) {
                 glm::vec3 fingerTip = hand.getPoint(8) / IMAGE_SIZE;
@@ -165,6 +175,7 @@ class HandControl {
             }
         }
 
+        // Weighted voting over recent frames; 2 s lock after moving a colony.
         void updateGesture(Gesture seen) {
             for(float & v : votes) v *= 0.8;
             votes[(int)seen] += 1;

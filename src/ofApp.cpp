@@ -1,7 +1,9 @@
+// Main loop (input -> ecosystem -> sound) and all the drawing.
 #include "ofApp.h"
 #include "ColonyShader.h"
 #include "Colors.h"
 
+// Loads fonts, background and shader, then starts the three modules.
 void ofApp::setup() {
     ofSetFrameRate(60);
     ofSetWindowTitle("Little Microbe");
@@ -23,6 +25,7 @@ void ofApp::setup() {
     sound.setup();
 }
 
+// Each frame: choose the input (keys or camera), advance the simulation, update sound.
 void ofApp::update() {
     handControl.update();
     if(keyGesture != Gesture::None) {
@@ -35,12 +38,14 @@ void ofApp::update() {
         handPos = handControl.pos;
     }
 
+    // The time step is capped so a slow frame does not make colonies jump.
     float dt = std::min(ofGetLastFrameTime(), 0.05);
     ecosystem.update(dt, gesture, handPos);
     sound.update(ecosystem);
     updateCalibration();
 }
 
+// The world is drawn in 1280x720 coordinates and scaled to the window.
 void ofApp::draw() {
     ofPushMatrix();
     ofScale(ofGetWidth() / (float)Ecosystem::WIDTH, ofGetHeight() / (float)Ecosystem::HEIGHT);
@@ -72,6 +77,7 @@ void ofApp::draw() {
     }
 }
 
+// Big colonies first so small ones stay visible; the held one goes on top.
 void ofApp::drawColonies() {
     std::vector<const Colony *> sorted;
     for(const Colony & c : ecosystem.colonies) {
@@ -86,6 +92,7 @@ void ofApp::drawColonies() {
     if(held) drawColony(*held);
 }
 
+// A colony is its own blobs plus the prey it is still digesting.
 void ofApp::drawColony(const Colony & c) {
     ofPushMatrix();
     ofTranslate(c.pos.x, c.pos.y);
@@ -99,6 +106,7 @@ void ofApp::drawColony(const Colony & c) {
     ofPopMatrix();
 }
 
+// Sends the circles of one colony to the shader, which fuses them into one blob.
 void ofApp::drawBalls(const std::vector<Ball> & balls, float radius, float reach, glm::vec3 color, float seed) {
     std::vector<glm::vec3> data;
     for(const Ball & b : balls) {
@@ -118,6 +126,7 @@ void ofApp::drawBalls(const std::vector<Ball> & balls, float radius, float reach
     shader.end();
 }
 
+// Animated rings at the hand: inwards to attract, outwards otherwise.
 void ofApp::drawGestureRings() {
     if(gesture == Gesture::None || gesture == Gesture::Move) return;
 
@@ -131,6 +140,7 @@ void ofApp::drawGestureRings() {
     }
 }
 
+// A fading ring marks every new colony.
 void ofApp::drawNewbornRings() {
     for(const Colony & c : ecosystem.colonies) {
         if(c.age > 1.5) continue;
@@ -139,6 +149,7 @@ void ofApp::drawNewbornRings() {
     }
 }
 
+// Feedback for moving: countdown ring, held colony and possible partners.
 void ofApp::drawSelection() {
     if(gesture != Gesture::Move) return;
 
@@ -172,6 +183,7 @@ void ofApp::drawSelection() {
     ofDrawCircle(handPos, 6);
 }
 
+// Top banner: tells the visitor which gesture is detected and what it does.
 void ofApp::drawBanner() {
     const std::string titles[] = {"", "REPRODUCTION", "ATTRACTION", "DISPERSION", "THUMB + INDEX"};
     const std::string texts[] = {
@@ -207,6 +219,7 @@ void ofApp::drawBanner() {
     drawText(textFont, text, center, y + 68, 0.5);
 }
 
+// One card per species showing how it has evolved.
 void ofApp::drawEvolution() {
     float w = 300, h = 150, gap = 10;
     float x = Ecosystem::WIDTH - SPECIES * (w + gap);
@@ -275,6 +288,7 @@ void ofApp::drawSpeciesCard(int species, float x, float y, float w, float h) {
     }
 }
 
+// Gene axis: small dots are colonies, big dot the average, white line the start.
 void ofApp::drawGene(int species, int gene, float x, float y, float w) {
     if(gene == 0) {
         for(int i = 0; i < 28; ++i) {
@@ -303,6 +317,7 @@ void ofApp::drawGene(int species, int gene, float x, float y, float w) {
     ofDrawCircle(averageX, y, 5);
 }
 
+// Maps a gene value to 0..1; speed and size use a logarithmic scale.
 float ofApp::getGenePosition(int gene, float value) {
     float position = value;
     if(gene == 1) position = 0.5 + log(value / 40) / (2 * log(3));
@@ -310,6 +325,7 @@ float ofApp::getGenePosition(int gene, float value) {
     return ofClamp(position, 0, 1);
 }
 
+// Turns a change of more than 5% into a word (faster, darker...).
 std::string ofApp::describeChange(int gene, float value) {
     const std::string more[] = {"darker", "faster", "bigger"};
     const std::string less[] = {"lighter", "slower", "smaller"};
@@ -319,6 +335,7 @@ std::string ofApp::describeChange(int gene, float value) {
     return "same";
 }
 
+// Keys and camera debug information (confidence and open fingers).
 void ofApp::drawHelp() {
     std::vector<std::string> lines = {
         "KEYS",
@@ -346,9 +363,11 @@ void ofApp::drawHelp() {
     }
 }
 
+// Calibration: each pose is held for a few seconds while the landmarks are recorded.
 const std::vector<std::string> calibrationPoses = {"NO HAND", "THUMB + INDEX (L)", "PEACE SIGN (V)", "FIST", "OPEN HAND", "THUMB + INDEX (L)", "PEACE SIGN (V)"};
 const float CALIBRATION_STEP_TIME = 9, CALIBRATION_READY = 3;
 
+// Writes one CSV row per model output to bin/data/hand-calibration.csv.
 void ofApp::updateCalibration() {
     if(calibrationStart < 0) return;
     float time = ofGetElapsedTimef() - calibrationStart;
@@ -401,6 +420,7 @@ void ofApp::exit() {
     sound.close();
 }
 
+// Keyboard shortcuts, used to test without a camera.
 void ofApp::keyPressed(int key) {
     switch(key) {
         case '1': keyGesture = Gesture::Reproduce; break;
