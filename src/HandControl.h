@@ -3,7 +3,28 @@
 #include "ofMain.h"
 #include "ofxTensorFlow2.h"
 #include "Ecosystem.h"
-#include "Hand.h"
+
+struct Hand {
+    std::vector<float> positions;
+    bool detected = false;
+
+    glm::vec3 getPoint(int index) const {
+        return glm::vec3(positions[index * 3], positions[index * 3 + 1], positions[index * 3 + 2]);
+    }
+
+    void drawLines() const {
+        ofNoFill();
+        ofSetColor(255);
+        ofSetLineWidth(5);
+        for(int finger = 0; finger < 5; ++finger) {
+            ofBeginShape();
+            ofVertex(getPoint(0));
+            for(int joint = 1; joint <= 4; ++joint) ofVertex(getPoint(finger * 4 + joint));
+            ofEndShape();
+        }
+        ofSetLineWidth(1);
+    }
+};
 
 class HandControl {
 
@@ -111,12 +132,10 @@ class HandControl {
             bool thumb = distance(4, 9) > (moving ? 0.6 : 0.75) * distance(0, 9);
             int open = index + middle + ring + pinky;
 
+            const bool isOpen[] = {thumb, index, middle, ring, pinky};
+            const std::string names[] = {"thumb ", "index ", "middle ", "ring ", "pinky "};
             openFingers = "";
-            if(thumb) openFingers += "thumb ";
-            if(index) openFingers += "index ";
-            if(middle) openFingers += "middle ";
-            if(ring) openFingers += "ring ";
-            if(pinky) openFingers += "pinky ";
+            for(int i = 0; i < 5; ++i) if(isOpen[i]) openFingers += names[i];
 
             if(open == 4) return Gesture::Disperse;
             if(index && middle && !ring && !pinky) return Gesture::Reproduce;

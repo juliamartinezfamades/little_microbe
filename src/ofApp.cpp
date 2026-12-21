@@ -8,7 +8,11 @@ void ofApp::setup() {
     ofSetCircleResolution(64);
     titleFont.load(OF_TTF_SANS, 26);
     textFont.load(OF_TTF_SANS, 11);
-    setupBackground();
+
+    float w = Ecosystem::WIDTH, h = Ecosystem::HEIGHT;
+    background.setMode(OF_PRIMITIVE_TRIANGLE_FAN);
+    background.addVertices({{0, 0, 0}, {w, 0, 0}, {w, h, 0}, {0, h, 0}});
+    background.addColors({ofColor(50, 43, 54), ofColor(62, 60, 64), ofColor(70, 66, 64), ofColor(58, 52, 56)});
 
     shader.setupShaderFromSource(GL_VERTEX_SHADER, colonyVertexShader);
     shader.setupShaderFromSource(GL_FRAGMENT_SHADER, colonyFragmentShader);
@@ -19,24 +23,8 @@ void ofApp::setup() {
     sound.setup();
 }
 
-void ofApp::setupBackground() {
-    background.setMode(OF_PRIMITIVE_TRIANGLE_FAN);
-    float w = Ecosystem::WIDTH, h = Ecosystem::HEIGHT;
-    background.addVertices({{0, 0, 0}, {w, 0, 0}, {w, h, 0}, {0, h, 0}});
-    background.addColors({ofColor(50, 43, 54), ofColor(62, 60, 64), ofColor(70, 66, 64), ofColor(58, 52, 56)});
-}
-
 void ofApp::update() {
     handControl.update();
-    updateGesture();
-
-    float dt = std::min(ofGetLastFrameTime(), 0.05);
-    ecosystem.update(dt, gesture, handPos);
-    sound.update(ecosystem);
-    updateCalibration();
-}
-
-void ofApp::updateGesture() {
     if(keyGesture != Gesture::None) {
         gesture = keyGesture;
         handPos.x = ofGetMouseX() * (Ecosystem::WIDTH / (float)ofGetWidth());
@@ -46,6 +34,11 @@ void ofApp::updateGesture() {
         gesture = handControl.gesture;
         handPos = handControl.pos;
     }
+
+    float dt = std::min(ofGetLastFrameTime(), 0.05);
+    ecosystem.update(dt, gesture, handPos);
+    sound.update(ecosystem);
+    updateCalibration();
 }
 
 void ofApp::draw() {
@@ -180,30 +173,21 @@ void ofApp::drawSelection() {
 }
 
 void ofApp::drawBanner() {
-    std::string title = handControl.hand.detected ? "HAND FOUND" : "SHOW YOUR HAND";
-    std::string text = "fist: attract     open hand: disperse     peace sign (V): reproduce     thumb + index (L): move";
-    ofColor color(255, 255, 255, 170);
+    const std::string titles[] = {"", "REPRODUCTION", "ATTRACTION", "DISPERSION", "THUMB + INDEX"};
+    const std::string texts[] = {
+        "fist: attract     open hand: disperse     peace sign (V): reproduce     thumb + index (L): move",
+        "the colonies have many babies with mutations",
+        "the colonies come to your hand and join",
+        "the colonies run away and break into pieces",
+        "put the tip of your index on an organism to select it"
+    };
+    const ofColor colors[] = {ofColor(255, 170), ofColor(170, 220, 130), ofColor(250, 215, 90), ofColor(245, 150, 170), ofColor(255)};
 
-    if(gesture == Gesture::Attract) {
-        title = "ATTRACTION";
-        text = "the colonies come to your hand and join";
-        color = ofColor(250, 215, 90);
-    }
-    if(gesture == Gesture::Disperse) {
-        title = "DISPERSION";
-        text = "the colonies run away and break into pieces";
-        color = ofColor(245, 150, 170);
-    }
-    if(gesture == Gesture::Reproduce) {
-        title = "REPRODUCTION";
-        text = "the colonies have many babies with mutations";
-        color = ofColor(170, 220, 130);
-    }
-    if(gesture == Gesture::Move) {
-        title = "THUMB + INDEX";
-        text = "put the tip of your index on an organism to select it";
-        color = ofColor(255);
-    }
+    int g = (int)gesture;
+    std::string title = g ? titles[g] : handControl.hand.detected ? "HAND FOUND" : "SHOW YOUR HAND";
+    std::string text = texts[g];
+    ofColor color = colors[g];
+
     Colony * held = ecosystem.find(ecosystem.heldId);
     if(held) {
         std::string name = speciesNames[held->species];
@@ -214,14 +198,13 @@ void ofApp::drawBanner() {
 
     float w = 640, h = 82;
     float center = Ecosystem::WIDTH / 2;
-    float x = center - w / 2;
-    float y = 14;
+    float x = center - w / 2, y = 14;
     drawBox(x, y, w, h);
     ofSetColor(color);
     if(gesture != Gesture::None) ofDrawRectRounded(x, y, 10, h, 5);
-    drawCentered(titleFont, title, center, y + 42);
+    drawText(titleFont, title, center, y + 42, 0.5);
     ofSetColor(255, 220);
-    drawCentered(textFont, text, center, y + 68);
+    drawText(textFont, text, center, y + 68, 0.5);
 }
 
 void ofApp::drawEvolution() {
@@ -232,7 +215,7 @@ void ofApp::drawEvolution() {
     std::string caption = "HOW EACH SPECIES HAS CHANGED SINCE THE START  (white line = start)";
     drawBox(x, y - 34, textFont.stringWidth(caption) + 28, 26);
     ofSetColor(255, 210);
-    textFont.drawString(caption, x + 14, y - 16);
+    drawText(textFont, caption, x + 14, y - 16);
 
     for(int s = 0; s < SPECIES; ++s) {
         drawSpeciesCard(s, x + s * (w + gap), y, w, h);
@@ -241,11 +224,14 @@ void ofApp::drawEvolution() {
 
 void ofApp::drawSpeciesCard(int species, float x, float y, float w, float h) {
     const Stats & stats = ecosystem.stats[species];
+    ofColor speciesColor = getOfColor(species, 0.4);
+    bool winning = species == ecosystem.dominant;
+
     drawBox(x, y, w, h);
-    if(species == ecosystem.dominant) {
+    if(winning) {
         ofNoFill();
         ofSetLineWidth(2);
-        ofSetColor(getOfColor(species, 0.4));
+        ofSetColor(speciesColor);
         ofDrawRectRounded(x, y, w, h, 14);
         ofSetLineWidth(1);
         ofFill();
@@ -253,47 +239,40 @@ void ofApp::drawSpeciesCard(int species, float x, float y, float w, float h) {
 
     ofSetColor(getOfColor(species, stats.avgColor));
     ofDrawCircle(x + 24, y + 24, 9);
-    ofSetColor(255);
     std::string name = ofToUpper(speciesNames[species]);
-    textFont.drawString(name, x + 42, y + 29);
-    if(species == ecosystem.dominant) {
-        ofSetColor(getOfColor(species, 0.4));
-        textFont.drawString("is winning", x + 50 + textFont.stringWidth(name), y + 29);
+    ofSetColor(255);
+    drawText(textFont, name, x + 42, y + 29);
+    if(winning) {
+        ofSetColor(speciesColor);
+        drawText(textFont, "is winning", x + 50 + textFont.stringWidth(name), y + 29);
     }
-    std::string generation = "generation " + ofToString((int)stats.avgGeneration);
     ofSetColor(255, 150);
-    textFont.drawString(generation, x + w - 14 - textFont.stringWidth(generation), y + 29);
+    drawText(textFont, "generation " + ofToString((int)stats.avgGeneration), x + w - 14, y + 29, 1);
 
+    float totalCover = 0;
+    for(const Stats & s : ecosystem.stats) totalCover += s.cover;
+    float share = totalCover > 0 ? stats.cover / totalCover : 0;
+    float barW = w - 130;
     float row = y + 58;
     ofSetColor(255, 200);
-    textFont.drawString("space", x + 14, row + 4);
-    drawShare(species, x + 70, row, w - 84);
+    drawText(textFont, "space", x + 14, row + 4);
+    ofSetColor(255, 40);
+    ofDrawRectRounded(x + 70, row - 5, barW, 10, 5);
+    ofSetColor(speciesColor);
+    ofDrawRectRounded(x + 70, row - 5, std::max(10.0f, barW * share), 10, 5);
+    ofSetColor(255, 230);
+    drawText(textFont, ofToString((int)round(share * 100)) + "%", x + w - 14, row + 4, 1);
 
     const std::string geneNames[] = {"color", "speed", "size"};
     for(int gene = 0; gene < 3; ++gene) {
         row += 25;
         ofSetColor(255, 200);
-        textFont.drawString(geneNames[gene], x + 14, row + 4);
+        drawText(textFont, geneNames[gene], x + 14, row + 4);
         drawGene(species, gene, x + 70, row, 140);
-        std::string change = describeChange(gene, gene == 0 ? stats.avgColor : gene == 1 ? stats.avgSpeed : stats.avgSize);
+        std::string change = describeChange(gene, stats.gene(gene));
         ofSetColor(255, change == "same" ? 110 : 230);
-        textFont.drawString(change, x + w - 14 - textFont.stringWidth(change), row + 4);
+        drawText(textFont, change, x + w - 14, row + 4, 1);
     }
-}
-
-void ofApp::drawShare(int species, float x, float y, float w) {
-    float total = 0;
-    for(const Stats & s : ecosystem.stats) total += s.cover;
-    float share = total > 0 ? ecosystem.stats[species].cover / total : 0;
-    std::string percent = ofToString((int)round(share * 100)) + "%";
-
-    float barW = w - 46;
-    ofSetColor(255, 40);
-    ofDrawRectRounded(x, y - 5, barW, 10, 5);
-    ofSetColor(getOfColor(species, 0.4));
-    ofDrawRectRounded(x, y - 5, std::max(10.0f, barW * share), 10, 5);
-    ofSetColor(255, 230);
-    textFont.drawString(percent, x + w - textFont.stringWidth(percent), y + 4);
 }
 
 void ofApp::drawGene(int species, int gene, float x, float y, float w) {
@@ -312,14 +291,12 @@ void ofApp::drawGene(int species, int gene, float x, float y, float w) {
 
     for(const Colony & c : ecosystem.colonies) {
         if(c.species != species) continue;
-        float value = gene == 0 ? c.color : gene == 1 ? c.speed : c.size;
         ofSetColor(getOfColor(species, c.color, 120));
-        ofDrawCircle(x + getGenePosition(gene, value) * w, y, 3);
+        ofDrawCircle(x + getGenePosition(gene, c.gene(gene)) * w, y, 3);
     }
 
     const Stats & stats = ecosystem.stats[species];
-    float average = gene == 0 ? stats.avgColor : gene == 1 ? stats.avgSpeed : stats.avgSize;
-    float averageX = x + getGenePosition(gene, average) * w;
+    float averageX = x + getGenePosition(gene, stats.gene(gene)) * w;
     ofSetColor(255);
     ofDrawCircle(averageX, y, 7);
     ofSetColor(getOfColor(species, stats.avgColor));
@@ -365,25 +342,24 @@ void ofApp::drawHelp() {
     for(std::size_t i = 0; i < lines.size(); ++i) {
         bool title = lines[i] == "KEYS" || lines[i] == "CAMERA";
         ofSetColor(255, title ? 220 : 160);
-        textFont.drawString(lines[i], x + 10, y + 20 + i * 16);
+        drawText(textFont, lines[i], x + 10, y + 20 + i * 16);
     }
 }
 
-const std::string calibrationPoses[] = {"NO HAND", "THUMB + INDEX (L)", "PEACE SIGN (V)", "FIST", "OPEN HAND", "THUMB + INDEX (L)", "PEACE SIGN (V)"};
-const int CALIBRATION_STEPS = 7;
-const float CALIBRATION_READY = 3, CALIBRATION_HOLD = 6;
+const std::vector<std::string> calibrationPoses = {"NO HAND", "THUMB + INDEX (L)", "PEACE SIGN (V)", "FIST", "OPEN HAND", "THUMB + INDEX (L)", "PEACE SIGN (V)"};
+const float CALIBRATION_STEP_TIME = 9, CALIBRATION_READY = 3;
 
 void ofApp::updateCalibration() {
     if(calibrationStart < 0) return;
     float time = ofGetElapsedTimef() - calibrationStart;
-    int step = time / (CALIBRATION_READY + CALIBRATION_HOLD);
-    if(step >= CALIBRATION_STEPS) {
+    int step = time / CALIBRATION_STEP_TIME;
+    if(step >= (int)calibrationPoses.size()) {
         calibrationStart = -1;
         calibrationLog.close();
         return;
     }
     if(!calibrationLog.is_open()) calibrationLog.open(ofToDataPath("hand-calibration.csv"));
-    bool holding = time - step * (CALIBRATION_READY + CALIBRATION_HOLD) > CALIBRATION_READY;
+    bool holding = time - step * CALIBRATION_STEP_TIME > CALIBRATION_READY;
     if(!holding || !handControl.newHand) return;
 
     calibrationLog << step << "," << calibrationPoses[step] << "," << handControl.rawScore << "," << handControl.score << "," << handControl.hand.detected << "," << (int)handControl.gesture;
@@ -394,21 +370,22 @@ void ofApp::updateCalibration() {
 void ofApp::drawCalibration() {
     if(calibrationStart < 0) return;
     float time = ofGetElapsedTimef() - calibrationStart;
-    int step = std::min((int)(time / (CALIBRATION_READY + CALIBRATION_HOLD)), CALIBRATION_STEPS - 1);
-    float inStep = time - step * (CALIBRATION_READY + CALIBRATION_HOLD);
+    int steps = calibrationPoses.size();
+    int step = std::min((int)(time / CALIBRATION_STEP_TIME), steps - 1);
+    float inStep = time - step * CALIBRATION_STEP_TIME;
     bool holding = inStep > CALIBRATION_READY;
-    std::string title = calibrationPoses[step];
-    std::string text = holding ? "hold it still: " + ofToString((int)ceil(CALIBRATION_READY + CALIBRATION_HOLD - inStep)) + " s" : "get ready...";
-    if(title == "NO HAND") text = "take your hand away from the camera" + (holding ? ": " + ofToString((int)ceil(CALIBRATION_READY + CALIBRATION_HOLD - inStep)) + " s" : "");
+    std::string countdown = ofToString((int)ceil(CALIBRATION_STEP_TIME - inStep)) + " s";
+    std::string text = holding ? "hold it still: " + countdown : "get ready...";
+    if(step == 0) text = "take your hand away from the camera" + (holding ? ": " + countdown : "");
 
     float center = Ecosystem::WIDTH / 2;
     drawBox(center - 300, 250, 600, 150);
     ofSetColor(holding ? ofColor(170, 220, 130) : ofColor(255, 200));
-    drawCentered(textFont, "CALIBRATION " + ofToString(step + 1) + " / " + ofToString(CALIBRATION_STEPS), center, 285);
+    drawText(textFont, "CALIBRATION " + ofToString(step + 1) + " / " + ofToString(steps), center, 285, 0.5);
     ofSetColor(255);
-    drawCentered(titleFont, title, center, 335);
+    drawText(titleFont, calibrationPoses[step], center, 335, 0.5);
     ofSetColor(255, 220);
-    drawCentered(textFont, text, center, 375);
+    drawText(textFont, text, center, 375, 0.5);
 }
 
 void ofApp::drawBox(float x, float y, float w, float h) {
@@ -416,8 +393,8 @@ void ofApp::drawBox(float x, float y, float w, float h) {
     ofDrawRectRounded(x, y, w, h, 14);
 }
 
-void ofApp::drawCentered(const ofTrueTypeFont & font, const std::string & text, float x, float y) {
-    font.drawString(text, x - font.stringWidth(text) / 2, y);
+void ofApp::drawText(const ofTrueTypeFont & font, const std::string & text, float x, float y, float align) {
+    font.drawString(text, x - font.stringWidth(text) * align, y);
 }
 
 void ofApp::exit() {

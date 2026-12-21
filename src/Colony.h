@@ -4,14 +4,6 @@
 
 const int SPECIES = 3;
 
-inline int preyOf(int species) {
-    return (species + 1) % SPECIES;
-}
-
-inline int predatorOf(int species) {
-    return (species + 2) % SPECIES;
-}
-
 struct Ball {
     glm::vec2 offset = {0, 0};
     float radius = 5;
@@ -42,6 +34,10 @@ struct Colony {
     float flash = 0;
     float seed = 0;
 
+    float gene(int g) const {
+        return g == 0 ? color : g == 1 ? speed : size;
+    }
+
     float mass() const {
         return radius * radius;
     }
@@ -52,6 +48,10 @@ struct Colony {
 
     bool isTooBig() const {
         return radius > maxRadius();
+    }
+
+    bool canEat(const Colony & other) const {
+        return other.species != species && other.radius < radius;
     }
 
     void addMass(float amount) {

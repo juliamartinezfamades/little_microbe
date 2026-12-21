@@ -12,6 +12,10 @@ struct Stats {
     float avgSize = 0;
     float avgColor = 0;
     float avgGeneration = 0;
+
+    float gene(int g) const {
+        return g == 0 ? avgColor : g == 1 ? avgSpeed : avgSize;
+    }
 };
 
 class Ecosystem {
@@ -143,9 +147,9 @@ class Ecosystem {
 
         glm::vec2 wantedVelocity(const Colony & c) {
             glm::vec2 dir = randomDirection() * 1.5f;
-            dir += toClosest(c, preyOf(c.species), 220);
-            dir -= toClosest(c, predatorOf(c.species), 70) * 0.8f;
-            if(c.waitToJoin <= 0) dir += toClosest(c, c.species, 160) * 0.8f;
+            dir += toClosest(c, 220, [&](const Colony & o) { return c.canEat(o); });
+            dir -= toClosest(c, 70, [&](const Colony & o) { return o.canEat(c); }) * 0.8f;
+            if(c.waitToJoin <= 0) dir += toClosest(c, 160, [&](const Colony & o) { return o.species == c.species; }) * 0.8f;
             if(gesture == Gesture::Attract) dir += direction(c.pos, hand) * 4.0f;
             if(gesture == Gesture::Disperse) dir -= direction(c.pos, hand) * 4.0f;
 
@@ -228,7 +232,7 @@ class Ecosystem {
                 if(a.radius > b.radius) meetFriend(a, b, overlap);
                 else meetFriend(b, a, overlap);
             }
-            else if(b.species == preyOf(a.species)) hunt(a, b, overlap);
+            else if(a.radius >= b.radius) hunt(a, b, overlap);
             else hunt(b, a, overlap);
         }
 
@@ -353,10 +357,11 @@ class Ecosystem {
             return baby;
         }
 
-        glm::vec2 toClosest(const Colony & c, int species, float maxDistance) {
+        template<class Wanted>
+        glm::vec2 toClosest(const Colony & c, float maxDistance, Wanted wanted) {
             glm::vec2 closest = c.pos;
             for(const Colony & other : colonies) {
-                if(other.species != species || other.id == c.id) continue;
+                if(other.id == c.id || !wanted(other)) continue;
                 float distance = glm::distance(c.pos, other.pos) - c.radius - other.radius;
                 if(distance < maxDistance) {
                     maxDistance = distance;

@@ -25,8 +25,6 @@ class ofApp : public ofBaseApp {
         Gesture gesture = Gesture::None;
         Gesture keyGesture = Gesture::None;
         glm::vec2 handPos = {0, 0};
-        void updateGesture();
-
         bool showInfo = true;
         bool saveImage = false;
 
@@ -34,12 +32,13 @@ class ofApp : public ofBaseApp {
         ofShader shader;
         ofTrueTypeFont titleFont;
         ofTrueTypeFont textFont;
-        void setupBackground();
+
+        float calibrationStart = -1;
+        std::ofstream calibrationLog;
 
         void drawColonies();
         void drawColony(const Colony & c);
         void drawBalls(const std::vector<Ball> & balls, float radius, float reach, glm::vec3 color, float seed);
-
         void drawGestureRings();
         void drawNewbornRings();
         void drawSelection();
@@ -47,16 +46,14 @@ class ofApp : public ofBaseApp {
         void drawBanner();
         void drawEvolution();
         void drawSpeciesCard(int species, float x, float y, float w, float h);
-        void drawShare(int species, float x, float y, float w);
         void drawGene(int species, int gene, float x, float y, float w);
         float getGenePosition(int gene, float value);
         std::string describeChange(int gene, float value);
         void drawHelp();
 
-        float calibrationStart = -1;
-        std::ofstream calibrationLog;
         void updateCalibration();
         void drawCalibration();
+
         void drawBox(float x, float y, float w, float h);
-        void drawCentered(const ofTrueTypeFont & font, const std::string & text, float x, float y);
+        void drawText(const ofTrueTypeFont & font, const std::string & text, float x, float y, float align = 0);
 };

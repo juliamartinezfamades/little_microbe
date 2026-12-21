@@ -16,6 +16,18 @@ struct Drop {
     float pan = 0.5;
 };
 
+struct DropStyle {
+    float freq, freqRange;
+    double seconds;
+    float glide, volume;
+};
+
+const DropStyle dropStyles[SPECIES] = {
+    {500, 600, 0.07, 2.0f, 0.35f},
+    {1800, 1800, 0.012, 1.0f, 0.5f},
+    {90, 90, 0.3, 0.55f, 0.6f}
+};
+
 struct Voice {
     std::atomic<float> dropsPerSecond{0};
     std::atomic<float> pitch{1};
@@ -111,30 +123,15 @@ class Sound {
 
         void startDrop(int species, float rate, float pitch, float loudness) {
             if(drops.size() >= MAX_DROPS) return;
+            const DropStyle & style = dropStyles[species];
             Voice & v = voices[species];
+            float seconds = style.seconds * v.length;
             Drop d;
             d.species = species;
             d.pan = 0.15 + 0.7 * randomFloat();
-
-            float seconds = 0;
-            if(species == 0) {
-                d.freq = (500 + 600 * randomFloat()) * v.pitch * pitch;
-                seconds = 0.07 * v.length;
-                d.glide = pow(2.0f, 1 / (seconds * rate));
-                d.volume = 0.35;
-            }
-            if(species == 1) {
-                d.freq = (1800 + 1800 * randomFloat()) * v.pitch * pitch;
-                seconds = 0.012 * v.length;
-                d.volume = 0.5;
-            }
-            if(species == 2) {
-                d.freq = (90 + 90 * randomFloat()) * v.pitch * pitch;
-                seconds = 0.3 * v.length;
-                d.glide = pow(0.55f, 1 / (seconds * rate));
-                d.volume = 0.6;
-            }
-            d.volume *= loudness;
+            d.freq = (style.freq + style.freqRange * randomFloat()) * v.pitch * pitch;
+            d.glide = pow(style.glide, 1 / (seconds * rate));
+            d.volume = style.volume * loudness;
             d.fade = pow(0.001f, 1 / (seconds * rate));
             drops.push_back(d);
         }
