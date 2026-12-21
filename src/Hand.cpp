@@ -1,64 +1,19 @@
 #include "Hand.h"
 
-const Hand::Fingers Hand::fingers;
-
-void Hand::draw() {
-    drawLines();
-    drawPoints();
+glm::vec3 Hand::getPoint(int index) {
+    int i = index * 3;
+    return glm::vec3(positions[i], positions[i + 1], positions[i + 2]);
 }
 
 void Hand::drawLines() {
     ofNoFill();
     ofSetColor(255);
     ofSetLineWidth(5);
-
-    ofBeginShape();
-    for(int i = 0; i < fingers.size; ++i) {
-        ofVertex(getPointAtIndex(fingers.thumb[i]));
+    for(int finger = 0; finger < 5; ++finger) {
+        ofBeginShape();
+        ofVertex(getPoint(0));
+        for(int joint = 1; joint <= 4; ++joint) ofVertex(getPoint(finger * 4 + joint));
+        ofEndShape();
     }
-    ofEndShape();
-
-    ofBeginShape();
-    for(int i = 0; i < fingers.size; ++i) {
-        ofVertex(getPointAtIndex(fingers.index[i]));
-    }
-    ofEndShape();
-
-    ofBeginShape();
-    for(int i = 0; i < fingers.size; ++i) {
-        ofVertex(getPointAtIndex(fingers.middle[i]));
-    }
-    ofEndShape();
-
-    ofBeginShape();
-    for(int i = 0; i < fingers.size; ++i) {
-        ofVertex(getPointAtIndex(fingers.ring[i]));
-    }
-    ofEndShape();
-
-    ofBeginShape();
-    for(int i = 0; i < fingers.size; ++i) {
-        ofVertex(getPointAtIndex(fingers.pinky[i]));
-    }
-    ofEndShape();
-
     ofSetLineWidth(1);
-}
-
-void Hand::drawPoints() {
-    ofFill();
-    ofSetRectMode(OF_RECTMODE_CENTER);
-    for(int i = 0; i < positions.size(); i += 3) {
-        auto x = positions[i];
-        auto y = positions[i+1];
-        auto z = positions[i+2];
-        ofSetColor(120, 120-z*10, 0);
-        ofDrawRectangle(x, y, z, 2, 2);
-    }
-    ofSetRectMode(OF_RECTMODE_CORNER);
-}
-
-glm::vec3 Hand::getPointAtIndex(std::size_t index) {
-    std::size_t i = index * 3;
-    return glm::vec3(positions[i], positions[i + 1], positions[i + 2]);
 }

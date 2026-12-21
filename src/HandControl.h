@@ -11,6 +11,10 @@ class HandControl {
         Gesture gesture = Gesture::None;
         glm::vec2 pos = {0, 0};
         float score = 0;
+        std::string openFingers;
+        float thumbToIndex = 0;
+        bool newHand = false;
+        float rawScore = 0;
         Hand hand;
 
         void setup() {
@@ -27,11 +31,13 @@ class HandControl {
 
         void update() {
             camera.update();
+            newHand = false;
             if(!modelLoaded) return;
 
             sendImageToModel();
             if(model.isOutputNew()) {
                 readHand();
+                newHand = true;
                 Gesture seen = hand.detected ? detectGesture() : Gesture::None;
                 if(hand.detected) updatePosition(seen);
                 updateGesture(seen);
@@ -89,6 +95,7 @@ class HandControl {
             ofxTF2::tensorToVector(outputs[0], hand.positions);
             ofxTF2::tensorToVector(outputs[1], newScore);
 
+            rawScore = newScore[0];
             score += (newScore[0] - score) * 0.1;
             if(score > 0.75) hand.detected = true;
             if(score < 0.5) hand.detected = false;
@@ -96,39 +103,42 @@ class HandControl {
 
         Gesture detectGesture() {
             bool index = isFingerOpen(8, 6, gesture == Gesture::Move ? 1.0 : 1.1);
-            bool middle = isFingerOpen(12, 10, 1.1);
-            bool ring = isFingerOpen(16, 14, 1.1);
-            bool pinky = isFingerOpen(20, 18, 1.1);
-            bool thumbTouchesIndex = distance(4, 8) < 0.35 * distance(0, 9);
+            bool middle = isFingerOpen(12, 10);
+            bool ring = isFingerOpen(16, 14);
+            bool pinky = isFingerOpen(20, 18);
+            thumbToIndex = distance(4, 8) / distance(0, 9);
             int open = index + middle + ring + pinky;
+            int othersOpen = middle + ring + pinky;
 
-            if(thumbTouchesIndex && middle && ring) return Gesture::Reproduce;
+            openFingers = "";
+            if(index) openFingers += "index ";
+            if(middle) openFingers += "middle ";
+            if(ring) openFingers += "ring ";
+            if(pinky) openFingers += "pinky ";
+
+            if(thumbToIndex < 0.5 && othersOpen >= 2) return Gesture::Reproduce;
             if(open == 4) return Gesture::Disperse;
             if(open == 0) return Gesture::Attract;
             if(open == 1 && index) return Gesture::Move;
             return Gesture::None;
         }
 
-        bool isFingerOpen(int tip, int joint, float limit) {
+        bool isFingerOpen(int tip, int joint, float limit = 1.1) {
             return distance(0, tip) > limit * distance(0, joint);
         }
 
         float distance(int a, int b) {
-            return glm::distance(getPoint(a), getPoint(b));
-        }
-
-        glm::vec2 getPoint(int index) {
-            return glm::vec2(hand.getPointAtIndex(index));
+            return glm::distance(glm::vec2(hand.getPoint(a)), glm::vec2(hand.getPoint(b)));
         }
 
         void updatePosition(Gesture seen) {
             if(seen == Gesture::Move || gesture == Gesture::Move) {
-                glm::vec2 fingerTip = getPoint(8) / IMAGE_SIZE;
+                glm::vec3 fingerTip = hand.getPoint(8) / IMAGE_SIZE;
                 pos.x = ofMap(fingerTip.x, 0.12, 0.88, Ecosystem::WIDTH, 0, true);
                 pos.y = ofMap(fingerTip.y, 0.08, 0.75, 0, Ecosystem::HEIGHT, true);
             }
             else {
-                glm::vec2 center = getPoint(9) / IMAGE_SIZE;
+                glm::vec3 center = hand.getPoint(9) / IMAGE_SIZE;
                 pos.x = (1 - center.x) * Ecosystem::WIDTH;
                 pos.y = center.y * Ecosystem::HEIGHT;
             }

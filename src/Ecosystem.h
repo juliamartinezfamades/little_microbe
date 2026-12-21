@@ -140,25 +140,14 @@ class Ecosystem {
 
         glm::vec2 wantedVelocity(const Colony & c) {
             glm::vec2 dir = randomDirection() * 1.5f;
+            dir += toClosest(c, preyOf(c.species), 220);
+            dir -= toClosest(c, predatorOf(c.species), 70) * 0.8f;
+            if(c.waitToJoin <= 0) dir += toClosest(c, c.species, 160) * 0.8f;
+            if(gesture == Gesture::Attract) dir += direction(c.pos, hand) * 4.0f;
+            if(gesture == Gesture::Disperse) dir -= direction(c.pos, hand) * 4.0f;
 
-            Colony * prey = closest(c, preyOf(c.species), 220);
-            Colony * predator = closest(c, predatorOf(c.species), 70);
-            Colony * friendly = closest(c, c.species, 160);
-            if(prey) dir += direction(c.pos, prey->pos);
-            if(predator) dir -= direction(c.pos, predator->pos) * 0.8f;
-            if(friendly && c.waitToJoin <= 0) dir += direction(c.pos, friendly->pos) * 0.8f;
-
-            float power = 1;
-            if(gesture == Gesture::Attract) {
-                dir += direction(c.pos, hand) * 4.0f;
-                power = 4;
-            }
-            if(gesture == Gesture::Disperse) {
-                dir -= direction(c.pos, hand) * 4.0f;
-                power = 4;
-            }
-
-            float maxSpeed = c.speed * power / (1 + c.radius / 40);
+            bool handPushes = gesture == Gesture::Attract || gesture == Gesture::Disperse;
+            float maxSpeed = c.speed * (handPushes ? 4 : 1) / (1 + c.radius / 40);
             return direction(glm::vec2(0, 0), dir) * maxSpeed;
         }
 
@@ -292,12 +281,7 @@ class Ecosystem {
         }
 
         void swallow(Colony & hunter, Colony & prey) {
-            Ball f;
-            f.offset = prey.pos - hunter.pos;
-            f.radius = prey.radius;
-            f.color = prey.color;
-            f.species = prey.species;
-            hunter.food.push_back(f);
+            hunter.food.push_back({prey.pos - hunter.pos, prey.radius, prey.color, prey.species});
             hunter.color = ofClamp(hunter.color + ofRandom(-0.05, 0.05), 0, 1);
             prey.alive = false;
         }
@@ -363,18 +347,17 @@ class Ecosystem {
             return baby;
         }
 
-        Colony * closest(const Colony & c, int species, float maxDistance) {
-            Colony * best = nullptr;
-            float bestDistance = maxDistance;
-            for(Colony & other : colonies) {
-                if(other.species != species || &other == &c) continue;
+        glm::vec2 toClosest(const Colony & c, int species, float maxDistance) {
+            glm::vec2 closest = c.pos;
+            for(const Colony & other : colonies) {
+                if(other.species != species || other.id == c.id) continue;
                 float distance = glm::distance(c.pos, other.pos) - c.radius - other.radius;
-                if(distance < bestDistance) {
-                    bestDistance = distance;
-                    best = &other;
+                if(distance < maxDistance) {
+                    maxDistance = distance;
+                    closest = other.pos;
                 }
             }
-            return best;
+            return direction(c.pos, closest);
         }
 
         glm::vec2 direction(glm::vec2 from, glm::vec2 to) {
